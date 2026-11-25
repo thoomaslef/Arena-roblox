@@ -1,5 +1,6 @@
--- Écran d'accueil : titre, présentation des deux camps, boutons JOUER / TUTORIEL / RÉGLAGES,
--- carte du joueur (niveau, XP, rang de la saison, statistiques) et classement mondial.
+-- Écran d'accueil : titre, présentation des deux camps, boutons JOUER / TUTORIEL / BOUTIQUE /
+-- RÉGLAGES, carte du joueur (niveau, XP, billets, rang de la saison, statistiques) et
+-- classement mondial.
 -- Affiché tant que le joueur est en mode « menu » (attribut Mode posé par le serveur).
 -- Pendant ce temps, la caméra tourne lentement autour de l'arène.
 
@@ -26,6 +27,7 @@ local match = ReplicatedStorage:WaitForChild("Match")
 
 local MainMenu = {
 	onSettings = nil :: (() -> ())?, -- branché par Main (ouvre le menu Réglages)
+	onShop = nil :: (() -> ())?, -- branché par Main (ouvre la boutique)
 }
 
 local gui = Instance.new("ScreenGui")
@@ -137,8 +139,14 @@ local function bigButton(key: string, y: number, primary: boolean): TextButton
 end
 local playButton = bigButton("menu.play", 312, true)
 local tutoButton = bigButton("menu.tutorial", 396, false)
+local shopButton = bigButton("menu.shop", 396, false)
 local settingsButton = bigButton("menu.settings", 396, false)
-settingsButton.Position = UDim2.new(0.52, 0, 0, 396)
+for i, b in { tutoButton, shopButton, settingsButton } do
+	b.Position = UDim2.new((i - 1) * 0.34, 0, 0, 396)
+	b.Size = UDim2.new(0.32, 0, 0, 54)
+	b.TextSize = 20
+end
+shopButton.BackgroundColor3 = Color3.fromRGB(46, 120, 70) -- vert billet
 
 local inviteButton = bigButton("menu.invite", 462, false)
 local roomButton = bigButton("menu.room", 462, false)
@@ -179,7 +187,8 @@ local profileCard = make("Frame", { BackgroundColor3 = CARD, BackgroundTranspare
 make("UICorner", { CornerRadius = UDim.new(0, 12), Parent = profileCard })
 make("UIPadding", { PaddingLeft = UDim.new(0, 16), PaddingRight = UDim.new(0, 16), PaddingTop = UDim.new(0, 12), Parent = profileCard })
 
-local nameLabel = text(profileCard, { Text = player.DisplayName, Font = Enum.Font.GothamBlack, TextSize = 22, Size = UDim2.new(1, 0, 0, 26), TextTruncate = Enum.TextTruncate.AtEnd })
+local nameLabel = text(profileCard, { Text = player.DisplayName, Font = Enum.Font.GothamBlack, TextSize = 22, Size = UDim2.new(0.6, 0, 0, 26), TextTruncate = Enum.TextTruncate.AtEnd })
+local billetsLabel = text(profileCard, { Font = Enum.Font.GothamBlack, TextSize = 18, TextColor3 = Color3.fromRGB(120, 220, 120), Position = UDim2.new(0.6, 0, 0, 2), Size = UDim2.new(0.4, 0, 0, 24), TextXAlignment = Enum.TextXAlignment.Right })
 local levelLabel = text(profileCard, { Font = Enum.Font.GothamBold, TextSize = 16, TextColor3 = ACCENT, Position = UDim2.fromOffset(0, 30), Size = UDim2.new(0.5, 0, 0, 20) })
 local xpLabel = text(profileCard, { Font = Enum.Font.Gotham, TextSize = 14, TextColor3 = Color3.fromRGB(190, 195, 210), Position = UDim2.new(0.5, 0, 0, 30), Size = UDim2.new(0.5, 0, 0, 20), TextXAlignment = Enum.TextXAlignment.Right })
 local xpBack = make("Frame", { BackgroundColor3 = Color3.fromRGB(45, 50, 66), BorderSizePixel = 0, Position = UDim2.fromOffset(0, 54), Size = UDim2.new(1, 0, 0, 10), Parent = profileCard })
@@ -345,6 +354,7 @@ local function refreshProfile()
 	end
 	statsLabel.Text = Lang.t("menu.stats", player:GetAttribute("Wins") or 0, player:GetAttribute("Matches") or 0, player:GetAttribute("Accuracy") or 0)
 	nameLabel.Text = player.DisplayName
+	billetsLabel.Text = "💵 " .. Lang.num(player:GetAttribute("Billets") or 0)
 end
 
 local function refreshBoard()
@@ -373,7 +383,7 @@ local function refreshBoard()
 	end
 end
 
-for _, attr in { "Level", "XP", "XPNext", "Rating", "RankKey", "RankedGames", "Wins", "Matches", "Accuracy" } do
+for _, attr in { "Level", "XP", "XPNext", "Rating", "RankKey", "RankedGames", "Wins", "Matches", "Accuracy", "Billets" } do
 	player:GetAttributeChangedSignal(attr):Connect(refreshProfile)
 end
 player:GetAttributeChangedSignal("DailyJson"):Connect(refreshDaily)
@@ -543,6 +553,11 @@ settingsButton.MouseButton1Click:Connect(function()
 		MainMenu.onSettings()
 	end
 end)
+shopButton.MouseButton1Click:Connect(function()
+	if MainMenu.onShop then
+		MainMenu.onShop()
+	end
+end)
 
 -- Retour au menu (depuis les Réglages ou la fin du tutoriel).
 function MainMenu.backToMenu()
@@ -555,7 +570,7 @@ function MainMenu.update(dt: number, settingsOpen: boolean)
 	if not visible then
 		return
 	end
-	-- Le menu Réglages peut s'ouvrir par-dessus : on lui laisse la souris.
+	-- Le menu Réglages (ou la boutique) peut s'ouvrir par-dessus : on lui laisse la souris.
 	Input.menuOpen = true
 	FpsCamera.cursorFree = true
 	gui.Enabled = not settingsOpen

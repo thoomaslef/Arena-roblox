@@ -23,6 +23,7 @@ Combat.onPush = MoveGuard.notePush
 -- Progression (XP, niveaux, classement, défis du jour) et salons privés.
 local Profiles = require(script.Parent.Profiles)
 local Rooms = require(script.Parent.Rooms)
+local Shop = require(script.Parent.Shop) -- tenues des Flics et des Bandits, billets
 Profiles.isPrivateServer = Rooms.isPrivate
 Mode.allowBot = function(): boolean
 	return not Rooms.isReservedRoom() -- salon entre amis : on attend l'ami, pas de bot
@@ -66,6 +67,7 @@ local function roundWonBy(winner: any, loser: any)
 		Profiles.stat(loser, "rounds")
 	end
 	Profiles.addXP(winner, PR.XP_ROUND_WON, if loser then multAgainst(loser) else 1)
+	Profiles.addBillets(winner, Config.Shop.EARN_ROUND_WON, if loser then multAgainst(loser) else 1)
 	Profiles.event(winner, "roundWon")
 	-- Manche sans perdre une vie.
 	if typeof(winner) == "Instance" and winner:GetAttribute("Lives") == winner:GetAttribute("MaxLives") then
@@ -128,6 +130,8 @@ local function onCharacter(player: any, character: Model)
 	if player.Character ~= character then
 		return
 	end
+	-- Tenue de la boutique (avant le rig, qui range aussi ses pièces dans le bon groupe de collision).
+	Shop.dress(player, character)
 	-- On pose d'abord le personnage au spawn (orientation comprise), puis on prépare le rig :
 	-- le client attend l'attribut FeetOffset, il trouvera donc déjà la bonne orientation.
 	local feet = CharacterRig.feetOffset(humanoid, root)

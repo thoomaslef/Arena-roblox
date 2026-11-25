@@ -195,6 +195,26 @@ Config.Ranked = {
 	},
 }
 
+-- Boutique (tenues des Flics et des Bandits, voir Skins.lua pour la liste et les prix) --------
+-- Monnaie : les billets. On en gagne en jouant (moitié contre le bot, comme l'XP), et on peut en
+-- acheter avec des Robux : un « Produit de développeur » par paquet (Creator Hub → ton
+-- expérience → Monétisation → Produits de développeur), dont l'ID va dans productId.
+-- 0 = paquet pas encore en vente.
+Config.Shop = {
+	EARN_MATCH_PLAYED = 10,
+	EARN_MATCH_WON = 20,
+	EARN_ROUND_WON = 2,
+	EARN_CHALLENGE = 25, -- défi du jour réussi
+	EARN_LEVEL_UP = 50,
+	START_BILLETS = 0,
+	PACKS = {
+		{ key = "pack1", billets = 500, productId = 0 }, -- prix conseillé : 49 R$
+		{ key = "pack2", billets = 1200, productId = 0 }, -- 99 R$
+		{ key = "pack3", billets = 3000, productId = 0 }, -- 199 R$
+		{ key = "pack4", billets = 8000, productId = 0 }, -- 449 R$
+	},
+}
+
 -- Rang (clé Lang « rank.… » et couleur) pour un nombre de points.
 function Config.rankFor(rating: number): (string, Color3)
 	local key, color = "bronze", Config.Ranked.TIERS[1][3]

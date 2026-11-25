@@ -259,6 +259,43 @@ STRINGS.fr = {
 
 	-- Serveur
 	["kick.move"] = "Mouvement anormal détecté (anti-triche). Si c'est une erreur, relance le jeu.",
+
+	-- Boutique
+	["menu.shop"] = "BOUTIQUE",
+	["shop.title"] = "BOUTIQUE",
+	["shop.tab_billets"] = "BILLETS",
+	["shop.free"] = "GRATUITE",
+	["shop.owned"] = "ACHETÉE",
+	["shop.tag_avatar"] = "Ton avatar Roblox",
+	["shop.wear"] = "PORTER",
+	["shop.worn"] = "PORTÉE  ✓",
+	["shop.buy"] = "ACHETER  💵 %s",
+	["shop.confirm"] = "CONFIRMER ?",
+	["shop.bought"] = "Tenue achetée : %s ! Tu la portes dès ta prochaine apparition.",
+	["shop.equipped_msg"] = "Tu portes maintenant : %s (dès ta prochaine apparition).",
+	["shop.err_funds"] = "Il te manque %s billets : gagne-les en jouant, ou va dans l'onglet BILLETS.",
+	["shop.err_busy"] = "Doucement… réessaie dans une seconde.",
+	["shop.err_nosave"] = "Profil pas encore chargé : réessaie dans un instant.",
+	["shop.pack_buy"] = "ACHETER",
+	["shop.pack_soon"] = "BIENTÔT",
+	["shop.pack_missing"] = "Ce paquet n'est pas encore en vente (ID du produit à mettre dans Config.Shop).",
+	["shop.pack_thanks"] = "+%s billets ! Merci pour ton soutien 💛",
+	["shop.pack1"] = "Liasse",
+	["shop.pack2"] = "Mallette",
+	["shop.pack3"] = "Coffre-fort",
+	["shop.pack4"] = "Casse du siècle",
+	["shop.earn"] = "Gagne des billets en jouant : +%d par match, +%d par victoire, +%d par manche gagnée, +%d par défi du jour réussi, +%d par niveau. Contre le bot, c'est la moitié.",
+	["rw.billets"] = "+%d billets 💵",
+	["skin.flic_avatar"] = "Mon avatar",
+	["skin.flic_patrouille"] = "Patrouille",
+	["skin.flic_gendarme"] = "Gendarme",
+	["skin.flic_sherif"] = "Shérif",
+	["skin.flic_swat"] = "SWAT",
+	["skin.bandit_avatar"] = "Mon avatar",
+	["skin.bandit_cambrioleur"] = "Cambrioleur",
+	["skin.bandit_mafieux"] = "Mafieux",
+	["skin.bandit_gentleman"] = "Gentleman cambrioleur",
+	["skin.bandit_braqueur"] = "Braqueur",
 }
 
 STRINGS.en = {
@@ -496,6 +533,43 @@ STRINGS.en = {
 	["mode.err_unpublished"] = "This mode isn't online yet (put the place ID in Config.Places).",
 
 	["kick.move"] = "Abnormal movement detected (anti-cheat). If this is a mistake, rejoin the game.",
+
+	-- Shop
+	["menu.shop"] = "SHOP",
+	["shop.title"] = "SHOP",
+	["shop.tab_billets"] = "CASH",
+	["shop.free"] = "FREE",
+	["shop.owned"] = "OWNED",
+	["shop.tag_avatar"] = "Your Roblox avatar",
+	["shop.wear"] = "WEAR",
+	["shop.worn"] = "WORN  ✓",
+	["shop.buy"] = "BUY  💵 %s",
+	["shop.confirm"] = "CONFIRM?",
+	["shop.bought"] = "Outfit bought: %s! You'll wear it from your next spawn.",
+	["shop.equipped_msg"] = "Now wearing: %s (from your next spawn).",
+	["shop.err_funds"] = "You need %s more cash: earn it by playing, or check the CASH tab.",
+	["shop.err_busy"] = "Easy… try again in a second.",
+	["shop.err_nosave"] = "Profile not loaded yet: try again in a moment.",
+	["shop.pack_buy"] = "BUY",
+	["shop.pack_soon"] = "SOON",
+	["shop.pack_missing"] = "This pack isn't on sale yet (product ID missing in Config.Shop).",
+	["shop.pack_thanks"] = "+%s cash! Thanks for your support 💛",
+	["shop.pack1"] = "Wad of cash",
+	["shop.pack2"] = "Briefcase",
+	["shop.pack3"] = "Safe",
+	["shop.pack4"] = "Heist of the century",
+	["shop.earn"] = "Earn cash by playing: +%d per match, +%d per win, +%d per round won, +%d per daily challenge, +%d per level. Against the bot, it's half.",
+	["rw.billets"] = "+%d cash 💵",
+	["skin.flic_avatar"] = "My avatar",
+	["skin.flic_patrouille"] = "Patrol",
+	["skin.flic_gendarme"] = "Gendarme",
+	["skin.flic_sherif"] = "Sheriff",
+	["skin.flic_swat"] = "SWAT",
+	["skin.bandit_avatar"] = "My avatar",
+	["skin.bandit_cambrioleur"] = "Burglar",
+	["skin.bandit_mafieux"] = "Mobster",
+	["skin.bandit_gentleman"] = "Gentleman thief",
+	["skin.bandit_braqueur"] = "Bank robber",
 }
 
 -- Fil des éliminations, dans le vocabulaire du camp du tireur.
@@ -583,6 +657,21 @@ function Lang.killText(cause: string, killerName: string?, victimName: string, k
 	local verbs = KILL_VERBS[lang][killerTeam or 0]
 	local verb = verbs[math.clamp(verbIndex or 1, 1, #verbs)]
 	return Lang.t("kill.format", killerName, verb, victimName)
+end
+
+-- Nombre avec séparateur de milliers : 12 500 (français) / 12,500 (anglais).
+function Lang.num(n: number): string
+	local digits = tostring(math.floor(math.abs(n)))
+	local sep = if Lang.current == "fr" then "\194\160" else "," -- espace insécable (UTF-8)
+	local parts = {}
+	local first = #digits % 3
+	if first > 0 then
+		table.insert(parts, digits:sub(1, first))
+	end
+	for i = first + 1, #digits, 3 do
+		table.insert(parts, digits:sub(i, i + 2))
+	end
+	return (if n < 0 then "-" else "") .. table.concat(parts, sep)
 end
 
 function Lang.teamName(team: number?): string

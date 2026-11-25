@@ -19,10 +19,12 @@ local Viewmodel = require(script.Parent.Viewmodel)
 local Sfx = require(script.Parent.Sfx)
 local SettingsMenu = require(script.Parent.SettingsMenu) -- menu Réglages (touche P)
 local MainMenu = require(script.Parent.MainMenu) -- écran d'accueil
+local Shop = require(script.Parent.Shop) -- boutique des tenues
 local Tutorial = require(script.Parent.Tutorial)
 local TouchControls = require(script.Parent.TouchControls)
 local Spectate = require(script.Parent.Spectate)
 MainMenu.onSettings = SettingsMenu.toggle
+MainMenu.onShop = Shop.toggle
 
 local aimRemote = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("Aim") :: UnreliableRemoteEvent
 local aimSendT = 0
@@ -66,6 +68,8 @@ local function hideLocalBody(character: Model)
 			local visual: any = d
 			visual.LocalTransparencyModifier = 1
 			visual.Transparency = 1
+		elseif d:IsA("SurfaceGui") then
+			d.Enabled = false -- (inscription « SWAT » de la tenue)
 		end
 	end
 	for _, d in character:GetDescendants() do
@@ -116,12 +120,15 @@ RunService:BindToRenderStep("CavaleCamera", Enum.RenderPriority.Camera.Value + 1
 	Viewmodel.update(dt, ctrl, Weapons.weapon, FpsCamera.yaw, FpsCamera.pitch)
 	Hud.update(ctrl)
 	Hud.setVisible(not MainMenu.isOpen())
-	MainMenu.update(dt, SettingsMenu.isOpen())
+	if Shop.isOpen() and not MainMenu.isOpen() then
+		Shop.setOpen(false) -- le match commence : on ferme la boutique
+	end
+	MainMenu.update(dt, SettingsMenu.isOpen() or Shop.isOpen())
 	Tutorial.update(dt, ctrl)
 	TouchControls.update(if ctrl and ctrl.root.Parent then ctrl else nil, not MainMenu.isOpen() and not SettingsMenu.isOpen())
 	-- Un écran cliquable est ouvert (accueil, réglages, vote de map) : souris libre, le
 	-- personnage ne reçoit plus les commandes.
-	local uiOpen = MainMenu.isOpen() or SettingsMenu.isOpen() or MatchHud.isVoting()
+	local uiOpen = MainMenu.isOpen() or SettingsMenu.isOpen() or Shop.isOpen() or MatchHud.isVoting()
 	Input.menuOpen = uiOpen
 	FpsCamera.cursorFree = uiOpen
 	-- 3v3 : sans personnage pendant un match, on regarde l'attaquant.

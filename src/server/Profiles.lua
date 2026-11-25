@@ -8,6 +8,8 @@
 -- Fin de match : RemoteEvent Remotes.Rewards, "rewards" → { xp, level, levelUp, ratingDelta,
 --   rating, rankKey, vsBot, ranked, stats } ; défi réussi : "challenge" → { id, xp, target }.
 -- Détail : attributs StatsJson (toutes les statistiques) et DailyJson (défis du jour).
+-- Boutique : attributs Billets (porte-monnaie) et SkinsJson ({ owned = { id… }, flic = id,
+--   bandit = id } : tenues achetées et portées) ; reçus des achats Robux (receipts).
 --
 -- Dans Studio, il faut une place publiée et « Autoriser l'accès de Studio aux services d'API »
 -- (Paramètres du jeu → Sécurité) ; sinon tout marche pendant la partie mais rien n'est gardé.
@@ -16,13 +18,16 @@ local DataStoreService = game:GetService("DataStoreService")
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared.Config)
 local Challenges = require(Shared.Challenges)
+local Skins = require(Shared.Skins)
 
 local P = Config.Progress
 local RK = Config.Ranked
+local SH = Config.Shop
 
 local Profiles = {}
 
@@ -43,12 +48,17 @@ type Profile = {
 	stats: { [string]: number },
 	ranked: { season: number, rating: number, games: number, wins: number, peak: number },
 	daily: { day: number, ids: { string }, progress: { [string]: number }, done: { [string]: boolean } },
+	billets: number,
+	skins: { [string]: boolean }, -- tenues achetées
+	equipped: { [string]: string }, -- tenue portée par camp ("flic", "bandit")
+	receipts: { string }, -- derniers achats Robux traités (Roblox peut les redemander)
 }
 
 local profiles: { [Player]: Profile } = {}
 local loaded: { [Player]: boolean } = {}
 local dirty: { [Player]: boolean } = {}
 local matchXp: { [Player]: number } = {} -- XP gagnée pendant le match en cours (écran de fin)
+local matchBillets: { [Player]: number } = {} -- billets gagnés pendant le match en cours
 local matchStats: { [Player]: { [string]: number } } = {} -- statistiques du match en cours
 local MATCH_STATS = { shots = true, hits = true, kills = true, detonations = true, roundsWon = true, airshots = true }
 
@@ -68,6 +78,10 @@ local function newProfile(): Profile
 		stats = { matches = 0, wins = 0, rounds = 0, roundsWon = 0, hits = 0, shots = 0, kills = 0, detonations = 0, airshots = 0, railHits = 0, streak = 0, bestStreak = 0 },
 		ranked = { season = RK.SEASON, rating = RK.START_RATING, games = 0, wins = 0, peak = RK.START_RATING },
 		daily = { day = -1, ids = {}, progress = {}, done = {} },
+		billets = SH.START_BILLETS,
+		skins = {},
+		equipped = {},
+		receipts = {},
 	}
 end
 
@@ -97,6 +111,30 @@ local function migrate(data: any): Profile
 			progress = if type(data.daily.progress) == "table" then data.daily.progress else {},
 			done = if type(data.daily.done) == "table" then data.daily.done else {},
 		}
+	end
+	if type(data.billets) == "number" then
+		prof.billets = math.max(0, math.floor(data.billets))
+	end
+	if type(data.skins) == "table" then
+		for id, owned in data.skins do
+			if owned == true and Skins.get(id) then
+				prof.skins[id] = true
+			end
+		end
+	end
+	if type(data.equipped) == "table" then
+		for k, id in data.equipped do
+			if type(k) == "string" and Skins.get(id) then
+				prof.equipped[k] = id
+			end
+		end
+	end
+	if type(data.receipts) == "table" then
+		for _, r in data.receipts do
+			if type(r) == "string" then
+				table.insert(prof.receipts, r)
+			end
+		end
 	end
 	if type(data.ranked) == "table" and type(data.ranked.rating) == "number" then
 		local r = data.ranked
@@ -144,6 +182,17 @@ local function publish(player: Player)
 		end
 	end
 	player:SetAttribute("DailyJson", HttpService:JSONEncode({ day = prof.daily.day, list = daily }))
+	-- Boutique.
+	player:SetAttribute("Billets", prof.billets)
+	local owned = {}
+	for id in prof.skins do
+		table.insert(owned, id)
+	end
+	player:SetAttribute("SkinsJson", HttpService:JSONEncode({
+		owned = owned,
+		flic = Profiles.skinFor(player, 0),
+		bandit = Profiles.skinFor(player, 1),
+	}))
 end
 
 -- Nouveaux défis si le jour a changé (minuit UTC).
@@ -157,15 +206,19 @@ local function refreshDaily(player: Player, prof: Profile): boolean
 	return true
 end
 
-local function save(player: Player)
+local function save(player: Player): boolean
 	local prof = profiles[player]
 	if not prof or not store or not loaded[player] then
-		return
+		return false
 	end
 	dirty[player] = false
-	pcall(function()
+	local ok = pcall(function()
 		(store :: DataStore):SetAsync("u" .. player.UserId, prof)
 	end)
+	if not ok then
+		dirty[player] = true
+	end
+	return ok
 end
 
 local function load(player: Player)
@@ -205,10 +258,31 @@ function Profiles.addXP(player: any, amount: number, mult: number?)
 	end
 	prof.xp += gain
 	matchXp[player] = (matchXp[player] or 0) + gain
+	local ups = 0
 	while prof.xp >= Config.xpForLevel(prof.level) do
 		prof.xp -= Config.xpForLevel(prof.level)
 		prof.level += 1
+		ups += 1
 	end
+	dirty[player] = true
+	if ups > 0 then
+		Profiles.addBillets(player, SH.EARN_LEVEL_UP * ups)
+	end
+	publish(player)
+end
+
+-- Ajoute des billets (gagnés en jouant ; mult : 0,5 contre le bot).
+function Profiles.addBillets(player: any, amount: number, mult: number?)
+	local prof = Profiles.get(player)
+	if not prof then
+		return
+	end
+	local gain = math.floor(amount * (mult or 1) + 0.5)
+	if gain <= 0 then
+		return
+	end
+	prof.billets += gain
+	matchBillets[player] = (matchBillets[player] or 0) + gain
 	dirty[player] = true
 	publish(player)
 end
@@ -239,7 +313,8 @@ function Profiles.event(player: any, kind: string, n: number?)
 			if prof.daily.progress[id] >= c.target then
 				prof.daily.done[id] = true
 				Profiles.addXP(player, c.xp)
-				rewardsRemote:FireClient(player, "challenge", { id = id, xp = c.xp, target = c.target })
+				Profiles.addBillets(player, SH.EARN_CHALLENGE)
+				rewardsRemote:FireClient(player, "challenge", { id = id, xp = c.xp, target = c.target, billets = SH.EARN_CHALLENGE })
 			end
 			dirty[player] = true
 		end
@@ -252,6 +327,7 @@ function Profiles.matchStarted(players: { any })
 	for _, p in players do
 		if isPlayer(p) then
 			matchXp[p] = 0
+			matchBillets[p] = 0
 			matchStats[p] = {}
 		end
 	end
@@ -267,9 +343,11 @@ function Profiles.teamMatchEnded(winners: { any }, losers: { any }, forfeit: boo
 				local before = prof.level
 				prof.stats.matches += 1
 				Profiles.addXP(p, P.XP_MATCH_PLAYED)
+				Profiles.addBillets(p, SH.EARN_MATCH_PLAYED)
 				if won then
 					Profiles.stat(p, "wins")
 					Profiles.addXP(p, P.XP_MATCH_WON)
+					Profiles.addBillets(p, SH.EARN_MATCH_WON)
 					prof.stats.streak = (prof.stats.streak or 0) + 1
 					prof.stats.bestStreak = math.max(prof.stats.bestStreak or 0, prof.stats.streak)
 					Profiles.event(p, "matchWon")
@@ -287,6 +365,7 @@ function Profiles.teamMatchEnded(winners: { any }, losers: { any }, forfeit: boo
 						},
 						ranked = false,
 						xp = matchXp[p] or 0,
+						billets = matchBillets[p] or 0,
 						level = prof.level,
 						levelUp = prof.level > before,
 						vsBot = false,
@@ -294,6 +373,7 @@ function Profiles.teamMatchEnded(winners: { any }, losers: { any }, forfeit: boo
 					})
 				end
 				matchXp[p] = 0
+				matchBillets[p] = 0
 				matchStats[p] = nil
 				publish(p)
 				task.spawn(save, p)
@@ -316,11 +396,13 @@ function Profiles.matchEnded(winner: any, loser: any, forfeit: boolean?)
 			levelsBefore[p] = prof.level
 			prof.stats.matches += 1
 			Profiles.addXP(p, P.XP_MATCH_PLAYED, mult)
+			Profiles.addBillets(p, SH.EARN_MATCH_PLAYED, mult)
 		end
 	end
 	if Profiles.get(winner) then
 		Profiles.stat(winner, "wins")
 		Profiles.addXP(winner, P.XP_MATCH_WON, mult)
+		Profiles.addBillets(winner, SH.EARN_MATCH_WON, mult)
 		local st = (profiles[winner] :: Profile).stats
 		st.streak = (st.streak or 0) + 1
 		st.bestStreak = math.max(st.bestStreak or 0, st.streak)
@@ -378,6 +460,7 @@ function Profiles.matchEnded(winner: any, loser: any, forfeit: boolean?)
 				},
 				ranked = ranked,
 				xp = matchXp[p] or 0,
+				billets = matchBillets[p] or 0,
 				level = prof.level,
 				levelUp = prof.level > (levelsBefore[p] or prof.level),
 				ratingDelta = deltas[p],
@@ -387,11 +470,110 @@ function Profiles.matchEnded(winner: any, loser: any, forfeit: boolean?)
 				forfeit = forfeit == true,
 			})
 			matchXp[p] = 0
+			matchBillets[p] = 0
 			matchStats[p] = nil
 			publish(p)
 			task.spawn(save, p)
 		end
 	end
+end
+
+-- Boutique ---------------------------------------------------------------------------------------
+-- Tenue portée par un joueur dans le camp `team` (0 Flics, 1 Bandits) : la sienne si elle est
+-- gratuite ou achetée, sinon l'uniforme par défaut.
+function Profiles.skinFor(player: any, team: number): string
+	local prof = Profiles.get(player)
+	local key = Skins.TEAM_KEY[team] or "flic"
+	local id = prof and prof.equipped[key]
+	local skin = Skins.get(id)
+	if skin and skin.team == team and (skin.price <= 0 or (prof :: Profile).skins[skin.id]) then
+		return skin.id
+	end
+	return Skins.DEFAULT[team] or Skins.DEFAULT[0]
+end
+
+function Profiles.ownsSkin(player: any, id: string): boolean
+	local prof = Profiles.get(player)
+	local skin = Skins.get(id)
+	return prof ~= nil and skin ~= nil and (skin.price <= 0 or prof.skins[id] == true)
+end
+
+-- Achète une tenue avec des billets. Renvoie true, ou false et la raison (clé Lang).
+function Profiles.buySkin(player: any, id: string): (boolean, string?)
+	local prof = Profiles.get(player)
+	local skin = Skins.get(id)
+	if not prof or not skin then
+		return false, "shop.err_nosave"
+	end
+	if Profiles.ownsSkin(player, id) then
+		return true
+	end
+	if prof.billets < skin.price then
+		return false, "shop.err_funds"
+	end
+	prof.billets -= skin.price
+	prof.skins[id] = true
+	prof.equipped[Skins.TEAM_KEY[skin.team]] = id
+	dirty[player] = true
+	publish(player)
+	task.spawn(save, player)
+	return true
+end
+
+function Profiles.equipSkin(player: any, id: string): boolean
+	local prof = Profiles.get(player)
+	local skin = Skins.get(id)
+	if not prof or not skin or not Profiles.ownsSkin(player, id) then
+		return false
+	end
+	prof.equipped[Skins.TEAM_KEY[skin.team]] = id
+	dirty[player] = true
+	publish(player)
+	return true
+end
+
+-- Achat Robux d'un paquet de billets (MarketplaceService.ProcessReceipt). Sans risque de
+-- doublon : chaque achat n'est donné qu'une fois (reçus gardés dans le profil), et on ne dit
+-- « c'est donné » à Roblox qu'une fois le profil sauvegardé (sinon Roblox redemandera).
+function Profiles.grantPurchase(player: Player, purchaseId: string, billets: number): boolean
+	local t0 = os.clock()
+	while not profiles[player] and player.Parent and os.clock() - t0 < 15 do
+		task.wait(0.25) -- profil encore en chargement
+	end
+	local prof = profiles[player]
+	if not prof then
+		return false
+	end
+	if table.find(prof.receipts, purchaseId) then
+		return true -- déjà donné
+	end
+	if not loaded[player] then
+		-- Profil non chargé depuis le DataStore : impossible de garder l'achat. Dans Studio
+		-- (achat de test, DataStores souvent coupés), on le donne quand même pour la partie.
+		if RunService:IsStudio() then
+			prof.billets += billets
+			publish(player)
+			return true
+		end
+		return false
+	end
+	prof.billets += billets
+	publish(player)
+	table.insert(prof.receipts, purchaseId)
+	while #prof.receipts > 50 do
+		table.remove(prof.receipts, 1)
+	end
+	if save(player) then
+		return true
+	end
+	-- Sauvegarde ratée : on annule, Roblox redemandera plus tard.
+	prof.billets -= billets
+	local i = table.find(prof.receipts, purchaseId)
+	if i then
+		table.remove(prof.receipts, i)
+	end
+	publish(player)
+	return false
 end
 
 -- Classement mondial : rafraîchi régulièrement et publié dans ReplicatedStorage.Match.
@@ -438,6 +620,7 @@ Players.PlayerRemoving:Connect(function(player)
 	loaded[player] = nil
 	dirty[player] = nil
 	matchXp[player] = nil
+	matchBillets[player] = nil
 	matchStats[player] = nil
 end)
 game:BindToClose(function()

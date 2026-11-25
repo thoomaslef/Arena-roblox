@@ -29,12 +29,14 @@ src/shared/  → ReplicatedStorage.Shared   (code commun client + serveur)
   Rocket.lua                 calculs de la roquette (départ, explosion, poussée)
   Rail.lua                   calculs du Rail (canon, roquette sur la trajectoire)
   JoustRules.lua             règles du 1v1 partagées (rayon du gaz, victoire, fil des éliminations)
+  Skins.lua                  tenues de la boutique (catalogue, prix, habillage des personnages)
   Maps/*.json                les 5 maps 1v1 du jeu Godot
 src/server/  → ServerScriptService.Server
   Main.server.lua            construit la map, fait apparaître les joueurs
   Combat.lua                 roquettes côté serveur (validation, explosion, dégâts)
   Joust.lua                  mode 1v1 : manches, score, gaz, éliminations, arrivée du bot
   Bot.lua                    bot de remplacement (portage de bot_brain.gd)
+  Shop.lua                   boutique : habillage à l'apparition, achats, paquets Robux
 src/client/  → StarterPlayer.StarterPlayerScripts.Client
   Main.client.lua            boucle client
   FpsCamera.lua              caméra FPS
@@ -47,6 +49,9 @@ src/client/  → StarterPlayer.StarterPlayerScripts.Client
   CharacterAnimator.lua      animations des autres personnages (joueur adverse, bot)
   Viewmodel.lua              bras et arme en main à la première personne
   WeaponModels.lua           modèles low-poly du lance-roquettes et du Rail (vue FPS et 3e personne)
+  Shop.lua                   fenêtre BOUTIQUE (aperçus 3D, achats)
+assets/skins/*.glb           accessoires 3D des tenues (faits avec Meshy AI), apercu.png
+tools/glb_tool.py            retouche des .glb (orientation, textures, morceaux parasites)
 ```
 
 Échelle : **1 m = 3 studs** (un joueur de 1,8 m ≈ un avatar Roblox).
@@ -283,6 +288,73 @@ module : pour ajouter une langue, copier le bloc `STRINGS.en` et le traduire.
 
 Voir [`docs/PAGE_DU_JEU.md`](docs/PAGE_DU_JEU.md) : descriptions FR / EN, icône et miniatures
 prêtes dans `assets/store/`, réponses au questionnaire de maturité, liste avant publication.
+
+## Boutique et tenues (skins)
+
+Bouton **BOUTIQUE** de l'écran d'accueil. Chaque camp a 4 tenues, plus **« Mon avatar »**
+(garde ton avatar Roblox). On choisit une tenue par camp : elle se porte dès la prochaine
+apparition, et les bras de la vue à la première personne suivent (manches, gants).
+
+| Camp | Tenue | Prix (billets) | Ce qu'elle a |
+| --- | --- | --- | --- |
+| Flics | Patrouille | gratuite (par défaut) | casquette de police, insigne, ceinture, manches courtes |
+| Flics | Gendarme | 750 | képi, gants et ceinturon blancs |
+| Flics | Shérif | 1 500 | chapeau de shérif, grande étoile, tenue beige et marron |
+| Flics | SWAT | 2 500 | casque intégral, gilet marqué « SWAT » dans le dos, gants |
+| Bandits | Cambrioleur | gratuite (par défaut) | bonnet, loup, maillot rayé |
+| Bandits | Mafieux | 750 | feutre, costume gris, cravate rouge |
+| Bandits | Gentleman cambrioleur | 1 500 | haut-de-forme, loup, nœud papillon, gants blancs |
+| Bandits | Braqueur | 2 500 | bonnet, bandana, sac de billets dans le dos |
+
+* Toutes les tenues ont des **brassards à la couleur du camp** : on reconnaît son équipe.
+* Une tenue retire les habits et accessoires de l'avatar, et garde sa tête et son visage.
+* Les **bots** portent une tenue au hasard (même payante) : ça montre la boutique en jeu.
+* Monnaie : les **billets**. On en gagne en jouant (`Config.Shop`) : +10 par match, +20 par
+  victoire, +2 par manche gagnée, +25 par défi du jour, +50 par niveau ; moitié contre le bot.
+  Ils s'affichent sur la carte du joueur et sur l'écran de fin de match.
+* Prix, couleurs et détails des tenues : `Skins.LIST` dans `src/shared/Skins.lua`.
+
+![Accessoires](assets/skins/apercu.png)
+
+### Accessoires 3D (Meshy AI)
+
+Les 9 accessoires sont dans `assets/skins/*.glb` (~4 000 triangles, texture 1024 px). Ils ont
+été générés avec Meshy AI puis retouchés avec `tools/glb_tool.py` (tournés face à l'avant de
+Roblox, textures réduites, faux yeux retirés du loup). **Tant qu'ils ne sont pas en ligne sur
+Roblox, le jeu dessine des versions simplifiées** en pièces de base : tout marche déjà dans
+Studio, c'est juste moins joli.
+
+Pour les mettre en ligne, au choix :
+
+* **Je m'en occupe** : crée une clé API sur https://create.roblox.com/dashboard/credentials
+  (**Créer une clé API** → système d'API **Assets API** → droits **Lecture** et **Écriture** ;
+  adresses IP acceptées : `0.0.0.0/0`), donne-la-moi par le formulaire sécurisé que je t'ouvre,
+  avec ton **ID utilisateur Roblox** (le nombre dans l'adresse de ton profil). Je mets les 9
+  modèles en ligne et je remplis leurs ID.
+* **À la main dans Studio** : onglet **Accueil** → **Importer 3D** → choisis un `.glb` →
+  **Importer**. Clic droit sur le modèle importé → **Enregistrer sur Roblox** → copie l'ID du
+  modèle et colle-le dans `assetId` de l'accessoire (`Skins.ACCESSORIES`, dans
+  `src/shared/Skins.lua`). Recommence pour les 9 fichiers.
+
+Si un chapeau est mal posé : `width` (taille), `at` (position sur la tête) et `rot` (rotation)
+de l'accessoire, dans `Skins.ACCESSORIES`.
+
+### Paquets de billets (Robux)
+
+Creator Hub → **Créations** → ton expérience → **Monétisation** → **Produits de développeur** →
+**Créer un produit de développeur**, quatre fois :
+
+| Paquet | Billets | Prix conseillé |
+| --- | --- | --- |
+| Liasse | 500 | 49 R$ |
+| Mallette | 1 200 | 99 R$ |
+| Coffre-fort | 3 000 | 199 R$ |
+| Casse du siècle | 8 000 | 449 R$ |
+
+Colle l'ID de chaque produit dans `Config.Shop.PACKS` (`productId`). Tant qu'il vaut 0, le
+paquet est affiché « BIENTÔT ». Chaque achat n'est donné qu'une fois (reçus gardés dans le
+profil), et seulement une fois le profil sauvegardé. Dans Studio, les achats sont des achats de
+test (gratuits).
 
 ## Sons
 

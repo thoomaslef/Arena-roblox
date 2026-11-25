@@ -327,6 +327,9 @@ local function showChallenge(c)
 	toastToken += 1
 	local token = toastToken
 	toast.Text = Lang.t("dc.done") .. "\n" .. Lang.t("dc.done_sub", Lang.t("dc." .. tostring(c.id), c.target or 1), c.xp or 0)
+	if type(c.billets) == "number" and c.billets > 0 then
+		toast.Text ..= "  ·  " .. Lang.t("rw.billets", c.billets)
+	end
 	toast.TextTransparency = 0
 	toast.TextStrokeTransparency = 0.3
 	Sfx.play("win", -4, 1.2)
@@ -345,7 +348,11 @@ rewardsRemote.OnClientEvent:Connect(function(kind, r)
 		showChallenge(r)
 		return
 	end
-	local lines = { Lang.t("rw.xp", r.xp or 0) }
+	local first = Lang.t("rw.xp", r.xp or 0)
+	if type(r.billets) == "number" and r.billets > 0 then
+		first ..= "   ·   " .. Lang.t("rw.billets", r.billets)
+	end
+	local lines = { first }
 	if type(r.stats) == "table" then
 		table.insert(lines, Lang.t("rw.stats", r.stats.accuracy or 0, r.stats.hits or 0, r.stats.kills or 0))
 	end

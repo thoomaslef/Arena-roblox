@@ -15,6 +15,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
+local Skins = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Skins"))
 
 local S = Config.STUDS_PER_METER
 local player = Players.LocalPlayer
@@ -69,21 +70,33 @@ for i = 1, 2 do
 	}
 	arms[i].hand.Size = Vector3.new(0.042, 0.034, 0.052) * S
 end
-local armTeam = -2
+local armKey = ""
 
--- Tenue selon le camp : Flics manches SWAT bleues et gants ; Bandits avant-bras nus,
--- bracelets orange.
+-- Bras habillés comme la tenue portée (manches, gants ; bracelet à la couleur du camp).
+-- « Mon avatar » : Flics manches SWAT bleues et gants ; Bandits avant-bras nus, bracelets orange.
 local function dressArms(team: number?)
 	local t = if team == 1 then 1 else 0
-	if t == armTeam then
+	local character = player.Character
+	local skinId = character and character:GetAttribute("Skin")
+	local key = t .. ":" .. tostring(skinId)
+	if key == armKey then
 		return
 	end
-	armTeam = t
+	armKey = key
 	local tcol = Config.Teams[t].color
 	local sleeve = if t == 0 then Color3.new(0.05, 0.07, 0.14):Lerp(tcol, 0.08) else SKIN
 	local upper = if t == 0 then Color3.new(0.04, 0.05, 0.09) else Color3.new(0.11, 0.1, 0.12)
 	local hand = if t == 0 then GLOVE else SKIN
 	local cuff = if t == 0 then Color3.new(0.1, 0.1, 0.12) else tcol
+	local skin = Skins.get(skinId)
+	if skin and not skin.avatar then
+		local head = character and character:FindFirstChild("Head")
+		local tone = if head and head:IsA("BasePart") then head.Color else SKIN
+		sleeve = Skins.colorOf(skin, "sleeve", tone) or sleeve
+		upper = Skins.colorOf(skin, "shirt", tone) or upper
+		hand = Skins.colorOf(skin, "hands", tone) or hand
+		cuff = tcol
+	end
 	for _, a in arms do
 		a.fore.Color = sleeve
 		a.upper.Color = upper
