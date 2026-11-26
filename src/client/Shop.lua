@@ -263,7 +263,8 @@ make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = 
 type PackCard = { pack: { key: string, billets: number, productId: number }, amount: TextLabel, name: TextLabel, price: TextLabel, button: TextButton, robux: number? }
 local packCards: { PackCard } = {}
 for i, pack in Config.Shop.PACKS do
-	local frame = make("Frame", { BackgroundColor3 = CELL, Size = UDim2.fromOffset(200, 250), Parent = packRow })
+	-- Fond blanc : c'est le dégradé qui donne la couleur (il se multiplie avec le fond).
+	local frame = make("Frame", { BackgroundColor3 = Color3.new(1, 1, 1), Size = UDim2.fromOffset(200, 250), Parent = packRow })
 	corner(frame, 10)
 	make("UIGradient", {
 		Rotation = 90,
