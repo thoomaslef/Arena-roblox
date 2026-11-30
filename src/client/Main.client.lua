@@ -23,6 +23,7 @@ local Shop = require(script.Parent.Shop) -- boutique des tenues
 local Tutorial = require(script.Parent.Tutorial)
 local TouchControls = require(script.Parent.TouchControls)
 local Spectate = require(script.Parent.Spectate)
+local DeathCam = require(script.Parent.DeathCam) -- caméra à la mort (comme Godot)
 MainMenu.onSettings = SettingsMenu.toggle
 MainMenu.onShop = Shop.toggle
 
@@ -47,10 +48,9 @@ end
 Weapons.onOtherShot = function(muzzle)
 	CharacterAnimator.kickNear(muzzle)
 end
-Weapons.onDamaged = function()
-	Hud.showDamaged()
+Weapons.onDamaged = function(fromPos)
+	Hud.showDamaged(fromPos) -- flèche vers le tireur (comme Godot)
 	Sfx.play("hurt", -2)
-	FpsCamera.shake = math.max(FpsCamera.shake, 0.6)
 end
 
 local player = Players.LocalPlayer
@@ -90,6 +90,7 @@ local function onCharacter(character: Model)
 		return
 	end
 	ctrl = c
+	DeathCam.stop()
 	Weapons.setController(c)
 	Weapons.reset()
 	FpsCamera.setYaw(c.yaw)
@@ -131,8 +132,16 @@ RunService:BindToRenderStep("CavaleCamera", Enum.RenderPriority.Camera.Value + 1
 	local uiOpen = MainMenu.isOpen() or SettingsMenu.isOpen() or Shop.isOpen() or MatchHud.isVoting()
 	Input.menuOpen = uiOpen
 	FpsCamera.cursorFree = uiOpen
+	-- Mort : la caméra se tourne vers le tueur, puis (1v1) suit l'adversaire.
+	local alive = ctrl ~= nil and ctrl.root.Parent ~= nil
+	local deathCam = false
+	if MainMenu.isOpen() then
+		DeathCam.stop()
+	elseif not alive then
+		deathCam = DeathCam.update(dt)
+	end
 	-- 3v3 : sans personnage pendant un match, on regarde l'attaquant.
-	Spectate.update(dt, ctrl ~= nil and ctrl.root.Parent ~= nil, MainMenu.isOpen())
+	Spectate.update(dt, alive or deathCam, MainMenu.isOpen())
 	CharacterAnimator.update(dt)
 	-- Inclinaison de notre visée, pour que l'adversaire voie où on vise (~15 fois par seconde).
 	aimSendT -= dt
@@ -167,7 +176,7 @@ RunService.PreSimulation:Connect(function(dt)
 	if ctrl.onWalljump then
 		Sfx.play("jump", -4, 1.25)
 	end
-	if ctrl.onLand then
+	if ctrl.onLand and ctrl.landHard then
 		Sfx.play("land", -6)
 	end
 	if ctrl.onPad then

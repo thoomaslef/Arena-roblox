@@ -7,6 +7,7 @@
 --   "explode", id, ownerUserId, pos(m) ou nil (roquette expirée), normal
 --   "rail",    shooterUserId, muzzle(m), end(m), team   → rayon visible (sauf chez le tireur)
 --   "detonated"                                 → au tireur du Rail (« Roquette détruite en vol ! »)
+--   "refillRail"                                → au tireur : élimination au Rail, tir rendu aussitôt
 --   "push",    impulse(m/s)                     → au joueur poussé (sauf le tireur)
 --   "hit",     victimName, killed               → au tireur (marqueur de touche, « +1 »)
 --   "damaged", fromPos(m), livesLeft            → à la victime
@@ -211,7 +212,7 @@ local function isAirborne(character: Model?): boolean
 	return Workspace:Raycast((feet + Vector3.new(0, 0.2, 0)) * S, Vector3.new(0, -1.2 * S, 0), world()) == nil
 end
 
-local function applyHit(victim: any, attacker: any, from: Vector3, weapon: string)
+local function applyHit(victim: any, attacker: any, from: Vector3, weapon: string): boolean
 	local victimCharacter = victim.Character -- gardé avant : il disparaît s'il est éliminé
 	local airborne = isAirborne(victimCharacter)
 	local killed = Combat.onDamage(victim, attacker, weapon)
@@ -220,6 +221,7 @@ local function applyHit(victim: any, attacker: any, from: Vector3, weapon: strin
 		send(attacker, "hit", victim.DisplayName, killed, victimCharacter, victim:GetAttribute("Lives"))
 	end
 	send(victim, "damaged", from, victim:GetAttribute("Lives"))
+	return killed == true
 end
 
 local function explode(rk: Live, pos: Vector3, n: Vector3)
@@ -259,6 +261,12 @@ function Combat.detonate(id: number, by: any)
 	end
 end
 
+-- Charge minimale pour tirer : un joueur a une petite marge (décalage du réseau) ; un bot
+-- tire sur le serveur même, il lui faut une charge entière (comme dans Godot).
+local function minCharge(shooter: any): number
+	return if typeof(shooter) == "Instance" then R.SERVER_MIN_CHARGE else 1.0
+end
+
 local function isFiniteVec(v: any): boolean
 	if typeof(v) ~= "Vector3" then
 		return false
@@ -269,6 +277,16 @@ local function isFiniteVec(v: any): boolean
 		end
 	end
 	return true
+end
+
+-- Un tir vient de partir : les bots adverses peuvent esquiver (bot_brain.gd : on_enemy_fired).
+local function warnBots(shooter: any)
+	local feet = Rocket.feetOf(shooter.Character)
+	for _, b in Combat.bots do
+		if b ~= shooter and b.onEnemyFired and Combat.canDamage(shooter, b) then
+			b:onEnemyFired(feet)
+		end
+	end
 end
 
 -- Tir de roquette (joueur via le RemoteEvent, ou bot directement).
@@ -284,7 +302,7 @@ function Combat.fireRocket(player: any, clientId: any, eye: any, dir: any, yaw: 
 	local feet = Rocket.feetOf(player.Character)
 	local ok = feet ~= nil
 		and Combat.canFire(player)
-		and a.charges >= R.SERVER_MIN_CHARGE
+		and a.charges >= minCharge(player)
 		and forcedWeapon(player) ~= "rail"
 		and now - a.lastFire >= R.SERVER_MIN_INTERVAL
 		and player.Character:GetAttribute("CanFire") ~= false
@@ -306,6 +324,7 @@ function Combat.fireRocket(player: any, clientId: any, eye: any, dir: any, yaw: 
 	local rk: Live = { id = nextId, owner = player, shooter = player, pos = spawn, prev = eye, vel = vel, life = 0, params = params }
 	rockets[rk.id] = rk
 	combatRemote:FireAllClients("spawn", rk.id, player.UserId, clientId, spawn, vel, Workspace:GetServerTimeNow())
+	warnBots(player)
 end
 fireRemote.OnServerEvent:Connect(Combat.fireRocket)
 
@@ -365,7 +384,7 @@ function Combat.fireRail(player: any, eye: any, dir: any, yaw: any, claimModel: 
 	local feet = Rocket.feetOf(player.Character)
 	local ok = feet ~= nil
 		and Combat.canFire(player)
-		and a.rail >= R.SERVER_MIN_CHARGE
+		and a.rail >= minCharge(player)
 		and now - a.lastRail >= RL.SERVER_MIN_INTERVAL
 		and (forcedWeapon(player) == "rail" or now - (railSeen[player] or -math.huge) <= RL.SERVER_RAIL_MEMORY)
 		and player.Character:GetAttribute("CanFire") ~= false
@@ -379,6 +398,7 @@ function Combat.fireRail(player: any, eye: any, dir: any, yaw: any, claimModel: 
 	a.rail -= 1
 	Combat.onShot(player)
 	a.lastRail = now
+	warnBots(player)
 
 	local S = Config.STUDS_PER_METER
 	local params = Rocket.shotParams(player.Character)
@@ -416,8 +436,10 @@ function Combat.fireRail(player: any, eye: any, dir: any, yaw: any, claimModel: 
 		return
 	end
 	combatRemote:FireAllClients("rail", player.UserId, muzzle, stop, team)
-	if victim then
-		applyHit(victim, player, eye, "rail")
+	if victim and applyHit(victim, player, eye, "rail") then
+		-- Élimination au Rail : le tir est rendu aussitôt, on peut enchaîner (comme Godot).
+		a.rail = RL.CHARGES
+		send(player, "refillRail")
 	end
 end
 railRemote.OnServerEvent:Connect(Combat.fireRail)

@@ -122,6 +122,10 @@ def build():
     b = buf(0.07); tone(b, 720, 980, 0.18, 30.0); s["switch"] = b
     b = buf(0.7); noise(b, 0.5, 5.0, 0.4, 0.05); tone(b, 420, 55, 0.35, 4.0, True); s["death"] = b
     b = buf(0.05); tone(b, 1100, 1300, 0.15, 50.0); s["ui"] = b
+    # Rail rendu après une élimination au Rail (et objets ramassés).
+    b = buf(0.32)
+    tone(b, 660, 660, 0.3, 14.0, False, 0.0, 0.1); tone(b, 990, 990, 0.3, 14.0, False, 0.08, 0.1)
+    tone(b, 1320, 1320, 0.3, 9.0, False, 0.16, 0.16); s["pickup"] = b
     return s
 
 

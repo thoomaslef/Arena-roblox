@@ -14,7 +14,7 @@ local FpsCamera = {
 	pitch = 0,
 	zoom = 1, -- multiplicateur du champ de vision (Rail : 0,45)
 	zoomTarget = 1,
-	shake = 0, -- intensité du tremblement (explosions proches)
+	shake = 0, -- intensité du tremblement, 0..1 (explosions proches, tir)
 	cursorFree = false, -- menu ouvert : souris libre et visible
 	punch = 0, -- à-coup de zoom (élimination), retombe tout seul
 }
@@ -29,6 +29,11 @@ function FpsCamera.applyLook(dx: number, dy: number)
 	local k = FpsCamera.zoom
 	FpsCamera.yaw -= dx * k
 	FpsCamera.pitch = math.clamp(FpsCamera.pitch - dy * k, -MAX_PITCH, MAX_PITCH)
+end
+
+-- Tremblement (comme Godot : add_shake) : s'ajoute, plafonné à 1.
+function FpsCamera.addShake(amount: number)
+	FpsCamera.shake = math.min(1, FpsCamera.shake + amount)
 end
 
 function FpsCamera.rotation(): CFrame
@@ -59,13 +64,19 @@ function FpsCamera.update(dt: number, eye: Vector3)
 	local h = math.rad(Prefs.fov) * FpsCamera.zoom * (1 - 0.08 * FpsCamera.punch)
 	cam.FieldOfView = math.clamp(math.deg(2 * math.atan(math.tan(h / 2) / aspect)), 1, 120)
 
-	local offset = Vector3.zero
-	if FpsCamera.shake > 0 then
-		local a = FpsCamera.shake
-		offset = Vector3.new((math.random() - 0.5) * a, (math.random() - 0.5) * a, 0)
-		FpsCamera.shake = math.max(0, FpsCamera.shake - dt * 2.5)
+	-- Tremblement : petites rotations au hasard (comme Godot ; la visée, elle, ne bouge pas).
+	local jx, jy, jz = 0, 0, 0
+	if FpsCamera.shake > 0.001 then
+		local a = FpsCamera.shake * FpsCamera.shake * 0.045
+		jx = (math.random() * 2 - 1) * a
+		jy = (math.random() * 2 - 1) * a
+		jz = (math.random() * 2 - 1) * a * 0.5
+		FpsCamera.shake = math.max(0, FpsCamera.shake - dt * 2.2)
 	end
-	cam.CFrame = CFrame.new(eye) * FpsCamera.rotation() * CFrame.new(offset)
+	cam.CFrame = CFrame.new(eye)
+		* CFrame.Angles(0, FpsCamera.yaw + jy, 0)
+		* CFrame.Angles(FpsCamera.pitch + jx, 0, 0)
+		* CFrame.Angles(0, 0, jz)
 end
 
 return FpsCamera

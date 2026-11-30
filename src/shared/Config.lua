@@ -57,7 +57,9 @@ Config.Body = {
 -- Caméra ----------------------------------------------------------------------
 Config.Camera = {
 	HFOV = 95, -- champ de vision HORIZONTAL (comme dans Godot, KEEP_WIDTH)
-	MOUSE_SENS = 0.0035, -- radians par pixel de mouvement brut (× sensibilité du menu Réglages)
+	-- Radians par pixel de mouvement brut (× sensibilité du menu Réglages, 1,00 par défaut).
+	-- Comme Godot : sensibilité 2 × 0,05° = 0,1° par pixel.
+	MOUSE_SENS = math.rad(0.1),
 	GAMEPAD_SENS = 4.0, -- radians par seconde, stick à fond
 	TOUCH_SENS = 0.006, -- radians par pixel glissé
 	MAX_PITCH_DEG = 89,
@@ -95,7 +97,7 @@ Config.Rail = {
 	ROCKET_DESTROY_DIST = 0.55,
 	ZOOM_FACTOR = 0.45,
 	BEAM_COLOR = Color3.new(0.22, 0.91, 1.0),
-	BEAM_TIME = 0.35,
+	BEAM_TIME = 0.5, -- (comme Godot : on voit d'où vient le tir)
 	-- Tolérances du serveur.
 	SERVER_MIN_INTERVAL = 0.3,
 	SERVER_RAIL_MEMORY = 5.0, -- s : on garde le Rail tant qu'on n'a pas reposé le pied ailleurs (le serveur tolère 5 s)

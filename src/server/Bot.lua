@@ -64,6 +64,9 @@ function Bots.create(combatModule, team: number, skillIndex: number?)
 	self.attrs = { Team = team }
 	self.skill = SKILLS[math.clamp(skillIndex or 2, 1, #SKILLS)]
 	self.rng = Random.new()
+	-- A déjà été touché : il repère ensuite son adversaire même hors de son champ de vision
+	-- (bot_brain.gd : « e != aggro »), pour tout le match.
+	self.aggroSeen = false
 	self.ctrl = nil
 	-- Fonctions fournies par le mode : adversaire et objectif de déplacement.
 	self.targetOf = function(_bot): any
@@ -191,6 +194,23 @@ function Bot:onCombatEvent(kind: string, ...)
 			self.aggroPos = from
 			self.aggroT = 3
 		end
+		self.aggroSeen = true
+	end
+end
+
+-- Un ennemi vient de tirer : chance d'esquiver par un saut, et changement de côté
+-- (bot_brain.gd : on_enemy_fired).
+function Bot:onEnemyFired(shooterFeet: Vector3?)
+	local ctrl = self.ctrl
+	if not ctrl or not ctrl.onFloor or ctrl.frozen or not shooterFeet then
+		return
+	end
+	if (ctrl:feetPosition() - shooterFeet).Magnitude > 45 then
+		return
+	end
+	if self.rng:NextNumber() < self.skill.dodge then
+		self:_press(self.rng:NextNumber(0, 0.3))
+		self.strafeDir = -self.strafeDir
 	end
 end
 
@@ -225,6 +245,26 @@ function Bot:_aimDir(): Vector3
 	return (CFrame.Angles(0, self.yaw, 0) * CFrame.Angles(self.pitch, 0, 0)).LookVector
 end
 
+-- Portée d'écoute des pas d'un personnage (fighter.gd : noise_level / NOISE_RANGE) :
+-- rien à l'arrêt ou en l'air, 6 m en marchant, 28 m en courant, 50 m en sprintant.
+local function noiseRange(character: Model?): number
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root then
+		return 0
+	end
+	local v = root.AssemblyLinearVelocity / S
+	if math.abs(v.Y) > 0.5 then
+		return 0
+	end
+	local hs = Vector2.new(v.X, v.Z).Magnitude
+	if hs < 1.2 then
+		return 0
+	elseif hs > 10.5 then
+		return 50
+	end
+	return if hs < 5.4 then 6 else 28
+end
+
 function Bot:_perceive(feet: Vector3, target: any)
 	self.visible = false
 	local tFeet = target and Rocket.feetOf(target.Character)
@@ -232,12 +272,15 @@ function Bot:_perceive(feet: Vector3, target: any)
 		return
 	end
 	local eye = feet + Vector3.new(0, EYE, 0)
-	local chest = tFeet + Vector3.new(0, 1.2, 0)
+	local chest = tFeet + Vector3.new(0, 1.0, 0)
 	local to = chest - eye
 	local d = to.Magnitude
-	local flatTo = Vector3.new(to.X, 0, to.Z)
-	local ang = if flatTo.Magnitude > 0.01 then math.deg(math.acos(math.clamp(self:_forward():Dot(flatTo.Unit), -1, 1))) else 0
-	local inView = ang <= self.skill.fov * 0.5 or d < 7 or self.aggroT > 0
+	if d > 95 then
+		return
+	end
+	local ang = if d > 0.01 then math.deg(math.acos(math.clamp(self:_aimDir():Dot(to / d), -1, 1))) else 0
+	-- Hors du champ de vision : repéré seulement de près, s'il l'a déjà touché, ou au bruit.
+	local inView = ang <= self.skill.fov * 0.5 or d <= 7 or self.aggroSeen or d <= noiseRange(target.Character)
 	if inView and not blocked(eye, chest) then
 		self.visible = true
 		self.lastSeen = tFeet
@@ -343,10 +386,10 @@ function Bot:_shoot(dt: number, eye: Vector3, feet: Vector3, target: any)
 	end
 	if rail then
 		combat.fireRail(self, eye, dir, self.yaw, nil, nil)
-		self.fireCd = Config.Rail.COOLDOWN + 0.05
+		self.fireCd = Config.Rail.COOLDOWN -- (mêmes cadences que Godot)
 	else
 		combat.fireRocket(self, 0, eye, dir, self.yaw)
-		self.fireCd = R.MIN_INTERVAL + 0.04
+		self.fireCd = R.MIN_INTERVAL
 	end
 end
 

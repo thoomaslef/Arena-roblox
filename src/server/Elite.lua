@@ -70,9 +70,13 @@ function Elite.allowBot(): boolean
 	return true
 end
 
+-- Gel des combattants selon l'état (défini plus bas, avec applyFreeze).
+local refreshFreeze: () -> ()
+
 local function setState(s: string)
 	state = s
 	matchFolder:SetAttribute("State", s)
+	refreshFreeze()
 end
 
 local function teamOf(p: any): number?
@@ -211,12 +215,27 @@ function Elite.livesFor(player: any): number
 	return Config.Joust.LIVES
 end
 
+-- Gelés pendant le compte à rebours et la pause de fin de manche (comme Godot).
+local FROZEN_STATES = { countdown = true, post = true, matchEnd = true }
 local function applyFreeze(p: any)
 	local c = p.Character
 	if c then
-		local frozen = state == "countdown" and isParticipant(p)
+		local frozen = FROZEN_STATES[state] == true and isParticipant(p)
 		c:SetAttribute("Frozen", frozen)
 		c:SetAttribute("CanFire", not frozen)
+	end
+end
+
+refreshFreeze = function()
+	for _, p in Players:GetPlayers() do
+		applyFreeze(p)
+	end
+	for _, team in teams do
+		for _, m in team do
+			if typeof(m) ~= "Instance" then
+				applyFreeze(m) -- bots
+			end
+		end
 	end
 end
 
@@ -339,7 +358,9 @@ function Elite.kill(p: any, cause: string, killer: any)
 	elseif cause == "rocket" then
 		cause = "gas"
 	end
-	matchRemote:FireAllClients("death", feet, cause, killerName, p.DisplayName, killerTeam, math.random(6), teamOf(p) or 0)
+	-- (Caméra de mort du client : tournée vers le tueur ; ensuite, la vue spectateur.)
+	local killerCharacter = if killer then killer.Character else nil
+	matchRemote:FireAllClients("death", feet, cause, killerName, p.DisplayName, killerTeam, math.random(6), teamOf(p) or 0, p.UserId, killerCharacter, nil)
 	despawn(p)
 	matchFolder:SetAttribute("DefendersAlive", aliveDefenders())
 	if state ~= "live" then

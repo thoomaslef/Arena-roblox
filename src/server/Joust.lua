@@ -9,7 +9,8 @@
 --   "countdown", round          début du compte à rebours
 --   "result", winner            1 ou 2 (camp gagnant de la manche), 0 = égalité
 --   "matchEnd", winner, s1, s2
---   "death", pos(m), cause, killerName, victimName, killerTeam, verbIndex, victimTeam
+--   "death", pos(m), cause, killerName, victimName, killerTeam, verbIndex, victimTeam,
+--            victimUserId, killerCharacter, opponentCharacter (caméra de mort du client)
 --   "info", titleKey, subKey    message central simple (clés de texte Lang)
 
 local Players = game:GetService("Players")
@@ -50,9 +51,13 @@ local r0 = 30
 local judging = false
 local matchToken = 0 -- invalide les minuteurs d'un match précédent
 
+-- Gel des combattants selon l'état (défini plus bas, avec applyFreeze).
+local refreshFreeze: () -> ()
+
 local function setState(s: string)
 	state = s
 	matchFolder:SetAttribute("State", s)
+	refreshFreeze()
 end
 
 local function publish()
@@ -117,14 +122,29 @@ function Joust.spawnCFrame(player: Player): CFrame
 	return spawnFor[player] or map.spawns[1]
 end
 
--- Gel (compte à rebours) : lu par le client via l'attribut « Frozen » du personnage.
+-- Gel : lu par le client via l'attribut « Frozen » du personnage. Comme dans Godot, les
+-- combattants sont gelés pendant le compte à rebours (on vise sans bouger ni tirer) et
+-- pendant la pause de fin de manche (mode_base.gd : end_round).
+local FROZEN_STATES = { countdown = true, post = true, matchEnd = true }
 local function applyFreeze(player: Player)
 	local c = player.Character
 	if c then
 		-- Seuls les deux combattants sont gelés (pas un joueur dans le tutoriel).
-		local frozen = state == "countdown" and indexOf(player) ~= nil
+		local frozen = FROZEN_STATES[state] == true and indexOf(player) ~= nil
 		c:SetAttribute("Frozen", frozen)
 		c:SetAttribute("CanFire", not frozen)
+	end
+end
+
+refreshFreeze = function()
+	for _, p in Players:GetPlayers() do
+		applyFreeze(p)
+	end
+	for i = 1, 2 do
+		local f = fighters[i]
+		if f and typeof(f) ~= "Instance" then
+			applyFreeze(f) -- le bot
+		end
 	end
 end
 
@@ -220,9 +240,13 @@ function Joust.kill(player: Player, cause: string, killer: Player?)
 	elseif cause == "rocket" then
 		cause = "gas"
 	end
-	matchRemote:FireAllClients("death", feet, cause, killerName, player.DisplayName, killerTeam, math.random(6), vTeam)
+	-- Caméra de mort (client) : tournée vers le tueur, puis par les yeux de l'adversaire.
+	local opponent = fighters[3 - vi]
+	local killerCharacter = if killer then killer.Character else nil
+	local opponentCharacter = if opponent then opponent.Character else nil
+	matchRemote:FireAllClients("death", feet, cause, killerName, player.DisplayName, killerTeam, math.random(6), vTeam, player.UserId, killerCharacter, opponentCharacter)
 
-	-- Le mort regarde la fin de la manche depuis l'endroit où il est tombé.
+	-- Le mort regarde la fin de la manche depuis l'endroit où il est tombé (DeathCam).
 	if character then
 		player.Character = nil
 		character:Destroy()

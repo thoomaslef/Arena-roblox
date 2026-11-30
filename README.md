@@ -382,7 +382,8 @@ champ de vision, sensibilités tactile et manette, forme et couleur du réticule
 - **Touches** : 2 touches par action (avancer, reculer, gauche, droite, mobilité, tir,
   marcher). Clique sur une case puis appuie sur la nouvelle touche (ou un bouton de
   souris) ; Échap annule, Retour arrière efface. Les flèches marchent toujours.
-- **Sensibilité souris** : boutons − / +. La souris est lue **en brut**, sans la
+- **Sensibilité souris** : boutons − / +. **1,00 = la même que dans Godot** (0,1° par
+  pixel, la sensibilité 2 par défaut du jeu Godot). La souris est lue **en brut**, sans la
   sensibilité de Roblox ni accélération.
 - Les réglages sont gardés pour ton compte (DataStore). Dans Studio, il faut avoir publié
   la place et activé **Paramètres du jeu → Sécurité → Autoriser l'accès de Studio aux
@@ -414,6 +415,33 @@ champ de vision, sensibilités tactile et manette, forme et couleur du réticule
 [Selene](https://github.com/Kampfkarren/selene) repère les fautes de syntaxe et les variables
 non définies avant même de lancer Studio : `selene src` à la racine du dépôt (configuration :
 `selene.toml` et `roblox_min.yml`). Installation : `cargo install selene` ou via Rokit.
+
+## Fidélité au jeu Godot
+
+Les valeurs et les formules du gameplay sont reprises de Godot, à l'identique :
+déplacements et endurance (`fighter.gd`), roquette et Rail (`weapons.gd`, `projectile.gd`,
+`arena.gd`), règles du 1v1 (`joust.gd`), cerveau du bot (`bot_brain.gd`) et maps.
+Ce qui a été aligné en plus, après comparaison :
+
+- **sensibilité souris** : 1,00 = 0,1° par pixel, comme Godot (avant : deux fois plus) ;
+- **rien au-dessus des ennemis** : ni pseudo ni vie (en 3v3, le pseudo des coéquipiers) ;
+- **fin de manche** : les deux combattants sont gelés pendant les 3 s de pause ;
+- **à la mort** : la caméra se tourne vers le tueur (2 s), puis en 1v1 on voit la fin de la
+  manche par les yeux de l'adversaire ;
+- **flèches rouges** autour du réticule, vers d'où vient la touche ;
+- **tremblement de caméra** et **traînée du Rail** (0,5 s, qui s'élargit) comme Godot ;
+- **armes** : 0,3 s avant de tirer après un changement d'arme ; une élimination au Rail rend
+  le tir aussitôt ; une explosion coupe le sprint ;
+- **bot** : il esquive parfois quand on lui tire dessus, entend les pas (6 / 28 / 50 m selon
+  marche, course, sprint), voit jusqu'à 95 m, tire au même rythme que dans Godot.
+
+Écarts qui restent :
+
+- **les sons** : tant que la planche `assets/sfx/cavale_sfx.ogg` n'est pas en ligne (partie
+  « Sons »), la plupart des bruitages sont muets (explosions, pas, pads, gaz…) ;
+- le **canon Arc** à ramasser (map Fosse) n'est pas encore là ;
+- les personnages sont les avatars Roblox (habillés par les tenues), pas les modèles Godot ;
+  pas de corps qui retombe à la mort.
 
 ## Que tester et me renvoyer
 

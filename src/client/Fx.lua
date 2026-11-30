@@ -93,25 +93,62 @@ function Fx.explosion(pos: Vector3)
 	Debris:AddItem(ball, 0.4)
 end
 
--- Rayon du Rail (positions en mètres) : un trait de néon qui s'efface.
+-- Rayon du Rail (positions en mètres), comme Godot : un rayon coloré qui s'élargit et
+-- s'efface en 0,5 s (on voit d'où vient le tir), un cœur blanc qui s'efface en 0,3 s, et
+-- des étincelles au point d'impact.
 function Fx.railBeam(from: Vector3, to: Vector3, color: Color3)
 	local a, b = from * S, to * S
 	local len = (b - a).Magnitude
-	if len < 0.01 then
+	if len < 0.05 * S then
 		return
 	end
-	local beam = fxPart()
-	beam.Name = "RailBeam"
-	beam.Material = Enum.Material.Neon
-	beam.Color = color
-	beam.Size = Vector3.new(0.09 * S, 0.09 * S, len)
-	beam.CFrame = CFrame.lookAt((a + b) / 2, b)
-	beam.Parent = folder
-	TweenService:Create(beam, TweenInfo.new(Config.Rail.BEAM_TIME, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+	local cf = CFrame.lookAt((a + b) / 2, b)
+	local outer = fxPart()
+	outer.Name = "RailBeam"
+	outer.Material = Enum.Material.Neon
+	outer.Color = color
+	outer.Transparency = 0.3
+	outer.Size = Vector3.new(0.11 * S, 0.11 * S, len)
+	outer.CFrame = cf
+	outer.Parent = folder
+	local fade = Config.Rail.BEAM_TIME
+	TweenService:Create(outer, TweenInfo.new(fade, Enum.EasingStyle.Linear), {
 		Transparency = 1,
-		Size = Vector3.new(0.02 * S, 0.02 * S, len),
+		Size = Vector3.new(0.33 * S, 0.33 * S, len),
 	}):Play()
-	Debris:AddItem(beam, Config.Rail.BEAM_TIME + 0.05)
+	Debris:AddItem(outer, fade + 0.05)
+	local core = fxPart()
+	core.Name = "RailCore"
+	core.Material = Enum.Material.Neon
+	core.Color = Color3.new(1, 1, 1)
+	core.Size = Vector3.new(0.035 * S, 0.035 * S, len)
+	core.CFrame = cf
+	core.Parent = folder
+	TweenService:Create(core, TweenInfo.new(0.3, Enum.EasingStyle.Linear), { Transparency = 1 }):Play()
+	Debris:AddItem(core, 0.35)
+	Fx.spark(to, color)
+end
+
+-- Étincelles (m) : une petite gerbe de la couleur donnée.
+function Fx.spark(pos: Vector3, color: Color3)
+	local holder = fxPart()
+	holder.Transparency = 1
+	holder.Size = Vector3.one * 0.1
+	holder.Position = pos * S
+	holder.Parent = folder
+	local att = Instance.new("Attachment")
+	att.Parent = holder
+	local pe = Instance.new("ParticleEmitter")
+	pe.Color = ColorSequence.new(color)
+	pe.LightEmission = 1
+	pe.Size = NumberSequence.new(0.08 * S, 0)
+	pe.Lifetime = NumberRange.new(0.2, 0.35)
+	pe.Speed = NumberRange.new(2 * S, 6 * S)
+	pe.SpreadAngle = Vector2.new(180, 180)
+	pe.Rate = 0
+	pe.Parent = att
+	pe:Emit(10)
+	Debris:AddItem(holder, 0.6)
 end
 
 -- Roquette visible : renvoie la Part à déplacer avec Fx.placeRocket.

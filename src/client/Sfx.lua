@@ -36,6 +36,7 @@ local FALLBACK = {
 	land = { "rbxasset://sounds/action_jump_land.mp3", 1 },
 	empty = { "rbxasset://sounds/switch.wav", 1 },
 	beep = { "rbxasset://sounds/button.wav", 1 },
+	pickup = { "rbxasset://sounds/electronicpingshort.wav", 1.5 },
 }
 
 local function atlasReady(): boolean

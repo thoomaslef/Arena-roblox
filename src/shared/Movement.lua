@@ -274,6 +274,7 @@ function Movement:step(dt: number, input)
 		self.onKnock = impulse.Magnitude
 		self.knockT = Config.Rocket.KNOCK_TIME
 		self.boosting = false
+		self.sprinting = false -- (comme Godot : une explosion coupe le sprint)
 		knocked = impulse.Magnitude > 2.0
 	end
 
@@ -348,6 +349,8 @@ function Movement:step(dt: number, input)
 		self.coyote = M.COYOTE
 		if not self.wasOnFloor then
 			self.onLand = true
+			-- Bruit d'atterrissage seulement après une vraie chute (comme Godot : > 7 m/s).
+			self.landHard = (self.fallSpeed or 0) > 7.0
 			if held and (self.heldSinceJump or self.pressBuffer > 0) and wish.Magnitude > 0.1 and self.stamina > 0.05 then
 				-- Atterrir bouton tenu avec une direction → sprint.
 				self.sprinting = true
@@ -466,6 +469,9 @@ function Movement:step(dt: number, input)
 	end
 
 	self.vel = Vector3.new(h.X, vy, h.Z)
+	if not floorNow then
+		self.fallSpeed = -vy
+	end
 	self.wasOnFloor = floorNow and onFloor
 	self.onFloor = onFloor
 

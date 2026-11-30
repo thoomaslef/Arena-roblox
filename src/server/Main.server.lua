@@ -132,6 +132,8 @@ local function onCharacter(player: any, character: Model)
 	end
 	-- Tenue de la boutique (avant le rig, qui range aussi ses pièces dans le bon groupe de collision).
 	Shop.dress(player, character)
+	-- Camp sur le personnage (lu par les clients : pseudo des coéquipiers en 3v3), bots compris.
+	character:SetAttribute("Team", player:GetAttribute("Team"))
 	-- On pose d'abord le personnage au spawn (orientation comprise), puis on prépare le rig :
 	-- le client attend l'attribut FeetOffset, il trouvera donc déjà la bonne orientation.
 	local feet = CharacterRig.feetOffset(humanoid, root)

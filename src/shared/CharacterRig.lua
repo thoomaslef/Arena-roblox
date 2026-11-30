@@ -112,6 +112,12 @@ function CharacterRig.prepare(character: Model)
 	weld.Parent = collider
 	collider.Parent = character
 
+	-- Rien au-dessus des têtes (comme Godot : on ne voit que le personnage, ni pseudo ni vie).
+	-- En 3v3, chaque client affiche le pseudo de ses coéquipiers (CharacterAnimator).
+	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
+	humanoid.NameOcclusion = Enum.NameOcclusion.OccludeAll
+
 	-- Le Humanoid ne doit plus rien faire : pas de saut, pas de marche.
 	humanoid.UseJumpPower = true
 	humanoid.JumpPower = 0 -- cache aussi le bouton de saut tactile par défaut

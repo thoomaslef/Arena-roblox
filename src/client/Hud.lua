@@ -288,9 +288,59 @@ function Hud.showHit(killed: boolean)
 	}):Play()
 end
 
-function Hud.showDamaged()
-	damageFlash.BackgroundTransparency = 0.55
-	TweenService:Create(damageFlash, TweenInfo.new(0.5), { BackgroundTransparency = 1 }):Play()
+-- Touché : voile rouge léger, et une flèche rouge autour du réticule, tournée vers d'où vient
+-- le tir, pendant 1,4 s (comme Godot : hud.gd damage_from).
+local MARK_LIFE = 1.4
+local MARK_RADIUS = 100 -- px (interface dessinée pour 1280 × 720)
+type Mark = { pos: Vector3, born: number, label: TextLabel }
+local damageMarks: { Mark } = {}
+
+function Hud.showDamaged(fromPos: Vector3?)
+	damageFlash.BackgroundTransparency = 0.78
+	TweenService:Create(damageFlash, TweenInfo.new(0.4), { BackgroundTransparency = 1 }):Play()
+	if typeof(fromPos) ~= "Vector3" then
+		return
+	end
+	local l = Instance.new("TextLabel")
+	l.Name = "DamageMark"
+	l.BackgroundTransparency = 1
+	l.AnchorPoint = Vector2.new(0.5, 0.5)
+	l.Size = UDim2.fromOffset(44, 44)
+	l.Position = UDim2.fromScale(0.5, 0.5)
+	l.Font = Enum.Font.GothamBlack
+	l.Text = "▲"
+	l.TextSize = 34
+	l.TextColor3 = Color3.fromRGB(255, 51, 38)
+	l.TextTransparency = 1
+	l.Parent = gui
+	table.insert(damageMarks, { pos = fromPos, born = os.clock(), label = l })
+end
+
+local function updateDamageMarks(ctrl)
+	local now = os.clock()
+	for i = #damageMarks, 1, -1 do
+		local m = damageMarks[i]
+		local age = now - m.born
+		if age >= MARK_LIFE or not ctrl then
+			m.label:Destroy()
+			table.remove(damageMarks, i)
+			continue
+		end
+		local feet = ctrl:feetPosition()
+		local to = Vector3.new(m.pos.X - feet.X, 0, m.pos.Z - feet.Z)
+		if to.Magnitude < 0.5 then
+			m.label.TextTransparency = 1
+			continue
+		end
+		local u = to.Unit
+		local yaw = ctrl.yaw
+		local fwd = Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
+		local right = Vector3.new(math.cos(yaw), 0, -math.sin(yaw))
+		local ang = math.atan2(u:Dot(right), u:Dot(fwd))
+		m.label.Position = UDim2.new(0.5, math.sin(ang) * MARK_RADIUS, 0.5, -math.cos(ang) * MARK_RADIUS)
+		m.label.Rotation = math.deg(ang)
+		m.label.TextTransparency = 1 - 0.85 * math.clamp(MARK_LIFE - age, 0, 1)
+	end
 end
 
 function Hud.updateWeapons(charges: number, weapon: string?, railCharges: number?, maxCharges: number?)
@@ -336,6 +386,7 @@ function Hud.update(ctrl)
 		stickBase.Position = UDim2.fromOffset(st.origin.X / k, st.origin.Y / k)
 		stickKnob.Position = UDim2.fromOffset((st.origin.X + d.X) / k, (st.origin.Y + d.Y) / k)
 	end
+	updateDamageMarks(ctrl)
 	if not ctrl then
 		return
 	end

@@ -74,6 +74,8 @@ type Entry = {
 	weapon: string,
 	guns: { [string]: { WeaponModels.Piece } },
 	shownWeapon: string?,
+	viewHidden: boolean?, -- on regarde par ses yeux (caméra de mort) : arme cachée chez nous
+	fall: number?, -- vitesse de chute juste avant d'atterrir (m/s)
 }
 
 -- Bras en position de tir (rotation dans le repère de la pièce parente, au point d'attache) :
@@ -211,6 +213,15 @@ local function pose(e: Entry, key: string, rot: CFrame)
 	end
 end
 
+-- On regarde par les yeux de ce personnage (caméra de mort) : son arme est cachée chez nous.
+function CharacterAnimator.setViewHidden(model: Model, hidden: boolean)
+	local e = entries[model]
+	if e then
+		e.viewHidden = hidden
+		e.shownWeapon = nil -- l'arme affichée sera remise à jour
+	end
+end
+
 function CharacterAnimator.forget(model: Model)
 	local e = entries[model]
 	if not e then
@@ -239,10 +250,20 @@ function CharacterAnimator.update(dt: number)
 	if dt <= 0 then
 		return
 	end
+	-- Pseudo au-dessus de la tête : seulement pour les coéquipiers en 3v3 (comme Godot ;
+	-- jamais pour un adversaire).
+	local matchFolder = ReplicatedStorage:FindFirstChild("Match")
+	local teamMode = matchFolder ~= nil and matchFolder:GetAttribute("Mode") == "elite"
+	local myTeam = player:GetAttribute("Team")
 	for model, e in entries do
 		if not e.root.Parent then
 			CharacterAnimator.forget(model)
 			continue
+		end
+		local mate = teamMode and myTeam ~= nil and model:GetAttribute("Team") == myTeam
+		local display = if mate then Enum.HumanoidDisplayDistanceType.Viewer else Enum.HumanoidDisplayDistanceType.None
+		if e.humanoid.DisplayDistanceType ~= display then
+			e.humanoid.DisplayDistanceType = display
 		end
 		local feet = Rocket.feetOf(model)
 		if not feet then
@@ -265,8 +286,11 @@ function CharacterAnimator.update(dt: number)
 		-- Sons : saut, atterrissage, pas (entendus de loin quand il court ou sprinte).
 		if e.wasGrounded and not grounded and v.Y > 2 then
 			Sfx.playAt("jump", feet, -8)
-		elseif not e.wasGrounded and grounded and e.airT == 0 then
-			Sfx.playAt("land", feet, -4)
+		elseif not e.wasGrounded and grounded and e.airT == 0 and (e.fall or 0) > 7 then
+			Sfx.playAt("land", feet, -6) -- seulement après une vraie chute (comme Godot)
+		end
+		if not grounded then
+			e.fall = -v.Y
 		end
 		e.wasGrounded = grounded
 		local level = if grounded then Sfx.stepLevel(hs) else 0
@@ -364,7 +388,7 @@ RunService.PreSimulation:Connect(function()
 
 		if e.shownWeapon ~= e.weapon then
 			for name, pieces in e.guns do
-				WeaponModels.setVisible(pieces, name == e.weapon)
+				WeaponModels.setVisible(pieces, name == e.weapon and not e.viewHidden)
 			end
 			e.shownWeapon = e.weapon
 		end

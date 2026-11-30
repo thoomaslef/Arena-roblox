@@ -85,7 +85,7 @@ local function shakeFrom(pos: Vector3)
 	end
 	local d = (cam.CFrame.Position / S - pos).Magnitude
 	if d < R.SHAKE_REACH then
-		FpsCamera.shake = math.max(FpsCamera.shake, R.SHAKE_STRENGTH * (1 - d / R.SHAKE_REACH))
+		FpsCamera.addShake(R.SHAKE_STRENGTH * (1 - d / R.SHAKE_REACH))
 	end
 end
 
@@ -209,6 +209,7 @@ local function tryFireRail()
 
 	Fx.railBeam(Rail.muzzle(eye, dir, yaw), stop, Rail.color(myTeam()))
 	Sfx.play("rail", 0)
+	FpsCamera.addShake(0.06) -- petit à-coup au tir (comme Godot)
 	railRemote:FireServer(eye, dir, yaw, claimModel, claimPoint)
 	if Weapons.onFire then
 		Weapons.onFire()
@@ -243,6 +244,7 @@ local function tryFire()
 	Fx.placeRocket(part, spawn, vel)
 	own[id] = { part = part, pos = spawn, vel = vel, prev = eye, life = 0, own = true, exploded = false, params = params }
 	Sfx.play("rocket", -3)
+	FpsCamera.addShake(0.06) -- petit à-coup au tir (comme Godot)
 	fireRemote:FireServer(id, eye, dir, yaw)
 	if Weapons.onFire then
 		Weapons.onFire()
@@ -271,7 +273,12 @@ function Weapons.update(dt: number, fireHeld: boolean)
 	if ctrl then
 		-- 3v3 : l'attaquant a le Rail partout (attribut ForcedWeapon posé par le serveur).
 		local forced = ctrl.character:GetAttribute("ForcedWeapon")
-		Weapons.weapon = if forced == "rail" or ctrl.surface == "rail" then "rail" else "rocket"
+		local nw = if forced == "rail" or ctrl.surface == "rail" then "rail" else "rocket"
+		if nw ~= Weapons.weapon then
+			-- Changement d'arme : 0,3 s avant de pouvoir tirer (comme Godot).
+			Weapons.weapon = nw
+			Weapons.fireCd = math.max(Weapons.fireCd, 0.3)
+		end
 	end
 	if fireHeld then
 		tryFire()
@@ -375,6 +382,10 @@ combatRemote.OnClientEvent:Connect(function(kind: string, ...)
 		if Weapons.onDetonated then
 			Weapons.onDetonated()
 		end
+	elseif kind == "refillRail" then
+		-- Élimination au Rail : le tir est rendu aussitôt (comme Godot : refill_rail).
+		Weapons.railCharges = RL.CHARGES
+		Sfx.play("pickup", -4, 1.4)
 	elseif kind == "push" then
 		local impulse = ...
 		if ctrl and typeof(impulse) == "Vector3" then
